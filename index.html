@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ikbal AI - Chatbot 3D</title>
+    
+    <!-- Tailwind CSS pour le style rapide -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Three.js pour la 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- Font Awesome pour les icônes -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts: Poppins pour un look doux et moderne -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Markdown Parser pour afficher le texte joliment -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #ff9a9e;
+            --secondary: #fad0c4;
+            --accent: #a18cd1;
+            --glass: rgba(255, 255, 255, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.4);
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            margin: 0;
+            overflow: hidden; /* Empêche le scroll de la page entière */
+            background: linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%);
+        }
+
+        /* Canvas 3D en arrière-plan */
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.8;
+        }
+
+        /* Glassmorphism Container */
+        .glass-panel {
+            background: var(--glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+        }
+
+        /* Scrollbar personnalisée */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 154, 158, 0.5);
+            border-radius: 10px;
+        }
+
+        /* Animation des bulles de chat */
+        @keyframes popIn {
+            0% { opacity: 0; transform: translateY(10px) scale(0.95); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        
+        .message-bubble {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* Styles spécifiques pour le Markdown */
+        .prose p { margin-bottom: 0.5em; }
+        .prose ul { list-style-type: disc; padding-left: 1.5em; }
+        .prose pre { background: #f3f4f6; padding: 0.5rem; border-radius: 0.5rem; overflow-x: auto; }
+        
+        .typing-dot {
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex items-center justify-center relative">
+
+    <!-- Conteneur 3D -->
+    <div id="canvas-container"></div>
+
+    <!-- Interface Principale -->
+    <main class="w-full max-w-4xl h-[90vh] md:h-[85vh] flex flex-col md:flex-row glass-panel rounded-3xl overflow-hidden m-4 shadow-2xl relative z-10">
+        
+        <!-- Sidebar / Info Panel (Gauche sur Desktop, Haut sur Mobile) -->
+        <aside class="md:w-1/3 w-full bg-white/40 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-white/50">
+            <div>
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 rounded-full bg-gradient-to-br from-pink-300 to-purple-400 flex items-center justify-center shadow-lg text-white font-bold text-xl">
+                        I
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-800 tracking-tight">Ikbal AI</h1>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
+                            <p class="text-xs text-gray-600 font-medium">En ligne • 3D Model</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <p class="text-sm text-gray-600 mb-6 leading-relaxed hidden md:block">
+                    Salut ! Je suis Ikbal. Je suis une IA basée sur le modèle Trinity. J'aime discuter, aider et apprendre. 🌸
+                </p>
+
+                <div class="space-y-3 hidden md:block">
+                    <div class="bg-white/50 p-3 rounded-xl text-xs text-gray-600 border border-white">
+                        <i class="fas fa-brain text-pink-400 mr-2"></i> Modèle: Trinity Large
+                    </div>
+                    <div class="bg-white/50 p-3 rounded-xl text-xs text-gray-600 border border-white">
+                        <i class="fas fa-palette text-purple-400 mr-2"></i> Mode: Créatif
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Button -->
+            <button onclick="toggleSettings()" class="mt-4 md:mt-0 flex items-center gap-2 text-sm text-gray-500 hover:text-pink-500 transition-colors">
+                <i class="fas fa-cog"></i> Configurer Clé API
+            </button>
+        </aside>
+
+        <!-- Zone de Chat (Droite) -->
+        <section class="flex-1 flex flex-col bg-white/20 relative">
+            
+            <!-- Historique des messages -->
+            <div id="chat-history" class="flex-1 overflow-y-auto p-4 space-y-4">
+                <!-- Message de bienvenue -->
+                <div class="flex justify-start message-bubble">
+                    <div class="flex items-end gap-2 max-w-[85%]">
+                        <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-pink-300 to-purple-300 flex-shrink-0 flex items-center justify-center text-white text-xs shadow-md">
+                            <i class="fas fa-robot"></i>
+                        </div>
+                        <div class="bg-white/80 p-3 rounded-2xl rounded-bl-none shadow-sm text-gray-800 text-sm">
+                            Bonjour ! Je suis Ikbal. Comment puis-je t'aider aujourd'hui ? ✨
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Indicateur de frappe (Caché par défaut) -->
+            <div id="typing-indicator" class="hidden px-4 pb-2">
+                <div class="flex items-center gap-1 bg-white/40 w-fit px-3 py-2 rounded-full">
+                    <div class="w-2 h-2 bg-pink-400 rounded-full typing-dot"></div>
+                    <div class="w-2 h-2 bg-pink-400 rounded-full typing-dot"></div>
+                    <div class="w-2 h-2 bg-pink-400 rounded-full typing-dot"></div>
+                </div>
+            </div>
+
+            <!-- Input Zone -->
+            <div class="p-4 bg-white/30 border-t border-white/40">
+                <form id="chat-form" class="flex gap-2" onsubmit="handleSend(event)">
+                    <input type="text" id="user-input" 
+                        class="flex-1 bg-white/80 border-0 outline-none rounded-xl px-4 py-3 text-gray-700 placeholder-gray-400 focus:ring-2 focus:ring-pink-300 transition-all shadow-inner"
+                        placeholder="Écris quelque chose à Ikbal..." autocomplete="off">
+                    
+                    <button type="submit" 
+                        class="bg-gradient-to-r from-pink-400 to-purple-500 hover:from-pink-500 hover:to-purple-600 text-white rounded-xl px-5 transition-all shadow-lg transform hover:scale-105 active:scale-95">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal pour API Key -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 hidden flex items-center justify-center">
+        <div class="glass-panel bg-white p-6 rounded-2xl w-full max-w-md m-4 shadow-2xl">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">Configuration</h2>
+            <p class="text-sm text-gray-600 mb-4">
+                Pour utiliser le modèle <code>arcee-ai/trinity-large-preview:free</code>, une clé OpenRouter est nécessaire (c'est gratuit).
+            </p>
+            <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Clé API OpenRouter</label>
+            <input type="password" id="api-key-input" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 mb-4 focus:ring-2 focus:ring-pink-300 outline-none" placeholder="sk-or-...">
+            
+            <div class="flex justify-end gap-2">
+                <button onclick="toggleSettings()" class="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded-lg transition">Annuler</button>
+                <button onclick="saveKey()" class="px-4 py-2 bg-pink-500 text-white rounded-lg hover:bg-pink-600 transition shadow-md">Sauvegarder</button>
+            </div>
+            <div class="mt-4 text-xs text-center text-gray-400">
+                <a href="https://openrouter.ai/keys" target="_blank" class="underline hover:text-pink-500">Obtenir une clé gratuite ici</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* -------------------------------------------------------------------------- */
+        /* LOGIQUE THREE.JS (3D)                        */
+        /* -------------------------------------------------------------------------- */
+        const initThreeJS = () => {
+            const container = document.getElementById('canvas-container');
+            const scene = new THREE.Scene();
+            
+            // Caméra
+            const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 5;
+
+            // Renderer
+            const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // Lumières
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            const pointLight = new THREE.PointLight(0xff9a9e, 1);
+            pointLight.position.set(5, 5, 5);
+            scene.add(pointLight);
+
+            const pointLight2 = new THREE.PointLight(0xa18cd1, 1);
+            pointLight2.position.set(-5, -5, 5);
+            scene.add(pointLight2);
+
+            // Formes 3D (Icosaèdres flottants)
+            const shapes = [];
+            const geometry = new THREE.IcosahedronGeometry(1, 0); // Forme facettée
+            
+            // Matériau style "Low Poly" brillant
+            const material = new THREE.MeshPhongMaterial({ 
+                color: 0xffffff, 
+                shininess: 100,
+                flatShading: true,
+                transparent: true,
+                opacity: 0.6
+            });
+
+            // Création de plusieurs formes
+            for(let i=0; i<6; i++) {
+                const mesh = new THREE.Mesh(geometry, material);
+                mesh.position.set(
+                    (Math.random() - 0.5) * 10,
+                    (Math.random() - 0.5) * 10,
+                    (Math.random() - 0.5) * 5 - 2
+                );
+                mesh.scale.setScalar(Math.random() * 0.8 + 0.5);
+                
+                // Vitesse de rotation aléatoire
+                mesh.userData = {
+                    rotX: (Math.random() - 0.5) * 0.02,
+                    rotY: (Math.random() - 0.5) * 0.02,
+                    floatSpeed: Math.random() * 0.005 + 0.002,
+                    floatOffset: Math.random() * Math.PI * 2
+                };
+                
+                scene.add(mesh);
+                shapes.push(mesh);
+            }
+
+            // Animation Loop
+            let time = 0;
+            const animate = () => {
+                requestAnimationFrame(animate);
+                time += 1;
+
+                shapes.forEach(mesh => {
+                    mesh.rotation.x += mesh.userData.rotX;
+                    mesh.rotation.y += mesh.userData.rotY;
+                    // Flottement doux
+                    mesh.position.y += Math.sin(time * mesh.userData.floatSpeed + mesh.userData.floatOffset) * 0.005;
+                });
+
+                // Légère rotation de la caméra avec la souris (optionnel, gardons simple)
+                renderer.render(scene, camera);
+            };
+
+            animate();
+
+            // Resize handling
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        };
+
+        /* -------------------------------------------------------------------------- */
+        /* LOGIQUE CHATBOT                              */
+        /* -------------------------------------------------------------------------- */
+        
+        const chatHistory = document.getElementById('chat-history');
+        const typingIndicator = document.getElementById('typing-indicator');
+        const modal = document.getElementById('settings-modal');
+        const apiKeyInput = document.getElementById('api-key-input');
+        
+        // Initialisation
+        window.addEventListener('DOMContentLoaded', () => {
+            initThreeJS();
+            const storedKey = localStorage.getItem('ikbal_api_key');
+            if (storedKey) apiKeyInput.value = storedKey;
+            
+            // Si pas de clé au démarrage, clignoter le bouton paramètre ou ouvrir modal (optionnel)
+            if(!storedKey) setTimeout(toggleSettings, 1000);
+        });
+
+        function toggleSettings() {
+            modal.classList.toggle('hidden');
+        }
+
+        function saveKey() {
+            const key = apiKeyInput.value.trim();
+            if (key) {
+                localStorage.setItem('ikbal_api_key', key);
+                toggleSettings();
+                addMessage("bot", "Clé API sauvegardée ! Je suis prête à discuter. 💖");
+            }
+        }
+
+        function addMessage(sender, text) {
+            const isUser = sender === 'user';
+            const div = document.createElement('div');
+            div.className = `flex justify-${isUser ? 'end' : 'start'} message-bubble`;
+            
+            const avatarHtml = isUser 
+                ? `<div class="w-8 h-8 rounded-full bg-indigo-500 flex-shrink-0 flex items-center justify-center text-white text-xs shadow-md order-2 ml-2"><i class="fas fa-user"></i></div>`
+                : `<div class="w-8 h-8 rounded-full bg-gradient-to-tr from-pink-300 to-purple-300 flex-shrink-0 flex items-center justify-center text-white text-xs shadow-md mr-2"><i class="fas fa-robot"></i></div>`;
+
+            const contentHtml = `
+                <div class="${isUser ? 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white' : 'bg-white/80 text-gray-800'} p-3 rounded-2xl ${isUser ? 'rounded-br-none' : 'rounded-bl-none'} shadow-sm text-sm prose max-w-none">
+                    ${isUser ? text : marked.parse(text)}
+                </div>
+            `;
+
+            div.innerHTML = `
+                <div class="flex items-end max-w-[85%]">
+                    ${!isUser ? avatarHtml : ''}
+                    ${contentHtml}
+                    ${isUser ? avatarHtml : ''}
+                </div>
+            `;
+
+            chatHistory.appendChild(div);
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+
+        async function handleSend(e) {
+            e.preventDefault();
+            const input = document.getElementById('user-input');
+            const message = input.value.trim();
+            const apiKey = localStorage.getItem('ikbal_api_key');
+
+            if (!message) return;
+
+            if (!apiKey) {
+                toggleSettings();
+                alert("S'il te plaît, entre une clé API OpenRouter pour commencer !");
+                return;
+            }
+
+            // Afficher message utilisateur
+            addMessage('user', message);
+            input.value = '';
+            
+            // Afficher chargement
+            typingIndicator.classList.remove('hidden');
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+
+            try {
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${apiKey}`,
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": window.location.href, // Requis par OpenRouter
+                        "X-Title": "Ikbal AI"
+                    },
+                    body: JSON.stringify({
+                        "model": "arcee-ai/trinity-large-preview:free",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Tu es Ikbal, une assistante IA charmante, amicale et intelligente. Tu aimes utiliser des emojis. Tes réponses sont utiles et bienveillantes. Tu parles français."
+                            },
+                            {
+                                "role": "user",
+                                "content": message
+                            }
+                        ]
+                    })
+                });
+
+                const data = await response.json();
+                
+                typingIndicator.classList.add('hidden');
+
+                if (data.choices && data.choices.length > 0) {
+                    const botResponse = data.choices[0].message.content;
+                    addMessage('bot', botResponse);
+                } else if (data.error) {
+                    addMessage('bot', `Oups, erreur API : ${data.error.message}`);
+                } else {
+                    addMessage('bot', "Je n'ai pas compris la réponse du serveur...");
+                }
+
+            } catch (error) {
+                console.error(error);
+                typingIndicator.classList.add('hidden');
+                addMessage('bot', "Désolée, j'ai eu un problème de connexion. 😢");
+            }
+        }
+    </script>
+</body>
+</html>
